@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft luminous aura beneath the pulse wave -->
+    <path
+        android:pathData="M26,56 L39,56 L44.5,41 L51.5,72 L58.5,35 L64.5,56 L82,56"
+        android:fillColor="#00000000"
+        android:strokeColor="#3834D399"
+        android:strokeWidth="9.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Primary precision ECG heartbeat curve -->
+    <path
+        android:pathData="M26,56 L39,56 L44.5,41 L51.5,72 L58.5,35 L64.5,56 L82,56"
+        android:fillColor="#00000000"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="26"
+                android:startY="56"
+                android:endX="82"
+                android:endY="56"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#38BDF8" />
+                <item android:offset="0.48" android:color="#34D399" />
+                <item android:offset="1.0" android:color="#A7F3D0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle bright terminal pulse dot -->
+    <path
+        android:pathData="M82,53.6 A2.4,2.4 0 1,0 82,58.4 A2.4,2.4 0 1,0 82,53.6 Z"
+        android:fillColor="#D1FAE5" />
+</vector>

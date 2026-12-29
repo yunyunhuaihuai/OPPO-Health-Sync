@@ -1,0 +1,30 @@
+{
+  "base_dir": "/srv/health",
+  "timezone": "Asia/Shanghai",
+  "webdav_local_url": "http://127.0.0.1:8090",
+  "webdav_public_url": "https://health.example.invalid/",
+  "ingest": {
+    "stability_wait_sec": 15,
+    "double_stat_delay_sec": 2,
+    "max_zip_mb": 200,
+    "max_uncompressed_mb": 1024,
+    "max_record_drop_ratio": 0.5,
+    "min_records_for_drop_guard": 100
+  },
+  "retention": {
+    "daily_keep": 7,
+    "weekly_keep": 4,
+    "monthly_keep": 12
+  },
+  "monitoring": {
+    "stale_warning_hours": 48
+  },
+  "rclone": {
+    "config_path": "/srv/health/config/rclone.conf",
+    "drive_remote": "gdrive",
+    "drive_root_dir": "Health",
+    "crypt_remote": "gdrive-crypt",
+    "max_retries": 3,
+    "retry_delay_sec": 10
+  }
+}

@@ -1,0 +1,9 @@
+id=com.hermes.dbkeyhook
+name=Health Sync (双源自动同步)
+version=602
+version_name=6.0.2
+author=foxlesbiao
+description=双源健康数据采集：Health Connect 2h WebDAV 同步 + OPPO 加密库 6h 分块增量同步 & 离线导出
+minApiVersion=101
+targetApiVersion=102
+staticScope=true

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">健康同步</string>
+    <string name="title_settings">同步设置</string>
+    <string name="title_sync_logs">同步记录与探测报告</string>
+    <string name="title_privacy_rationale">隐私与权限说明</string>
+    <string name="strength_description">仅读取 OPPO 健康的历史力量训练组次并同步到个人归档。手动补采会点击运动记录、滚动详情和返回，可随时停止。不开启截图，不读取其他应用。</string>
+</resources>

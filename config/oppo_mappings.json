@@ -1,0 +1,68 @@
+{
+  "_meta": {
+    "version": "1.0",
+    "note": "OPPO 健康原始编码映射表。仅写入已通过真实数据或用户明确确认的映射；未知编码一律保留原始 ID，严禁猜测。"
+  },
+  "strength_action_ids": {
+    "49": "俯卧撑",
+    "61": "引体向上",
+    "29": "深蹲"
+  },
+  "strength_weight_types": {
+    "0": { "label": "未设置/自重(code=0)", "is_bodyweight": true },
+    "3": { "label": "自重(code=3)", "is_bodyweight": true }
+  },
+  "strength_value_unit_types": {
+    "1": "reps"
+  },
+  "sport_modes": {
+    "231": { "oppo_name": "模板力量训练", "canonical_name": "力量训练", "category": "strength" },
+    "7":   { "oppo_name": "泳池游泳",     "canonical_name": "泳池游泳", "category": "swimming" },
+    "13":  { "oppo_name": "户外跑步",     "canonical_name": "跑步",     "category": "running" },
+    "3":   { "oppo_name": "户外骑行",     "canonical_name": "骑行",     "category": "cycling" },
+    "19":  { "oppo_name": "室内健走",     "canonical_name": "步行",     "category": "walking" },
+    "2":   { "oppo_name": "户外步行/健走(mode=2)", "canonical_name": "步行", "category": "walking" }
+  },
+  "swim_types": {
+    "1": "自由泳",
+    "2": "蛙泳",
+    "3": "仰泳",
+    "4": "蝶泳",
+    "5": "混合泳"
+  },
+  "sleep_piece_types": {
+    "0": "awake",
+    "2": "deep",
+    "3": "rem",
+    "4": "light"
+  },
+  "stress_states": {
+    "1": "放松",
+    "2": "正常",
+    "3": "中等",
+    "4": "偏高"
+  },
+  "run_extra_fields": {
+    "stride":                { "raw_unit": "cm_suspected",     "scale": null, "normalized_unit": "",    "status": "unverified_unit", "cn_label": "平均步幅(原始值)" },
+    "maxStride":             { "raw_unit": "cm_suspected",     "scale": null, "normalized_unit": "",    "status": "unverified_unit", "cn_label": "最大步幅(原始值)" },
+    "maxFrequency":          { "raw_unit": "spm",              "scale": 1.0,  "normalized_unit": "spm", "status": "confirmed",       "cn_label": "最大步频" },
+    "avgStance":             { "raw_unit": "ms",               "scale": 1.0,  "normalized_unit": "ms",  "status": "confirmed",       "cn_label": "平均触地时间" },
+    "avgVertical":           { "raw_unit": "0.1cm_or_mm_suspected", "scale": null, "normalized_unit": "", "status": "unverified_unit", "cn_label": "平均垂直振幅(原始值)" },
+    "avgBalance":            { "raw_unit": "0.1pct_suspected", "scale": null, "normalized_unit": "",    "status": "unverified_unit", "cn_label": "左右触地平衡(原始值)" },
+    "avgVerticalRatio":      { "raw_unit": "0.1pct_suspected", "scale": null, "normalized_unit": "",    "status": "unverified_unit", "cn_label": "平均垂直比例(原始值)" },
+    "avgPower":              { "raw_unit": "W",                "scale": 1.0,  "normalized_unit": "W",   "status": "confirmed",       "cn_label": "平均跑步功率" },
+    "relativeHeight":        { "raw_unit": "raw_height_unit",  "scale": null, "normalized_unit": "",    "status": "unverified_unit", "cn_label": "相对高度变化(原始值)" },
+    "cumulativeDecline":     { "raw_unit": "raw_height_unit",  "scale": null, "normalized_unit": "",    "status": "unverified_unit", "cn_label": "累计下降(原始值)" },
+    "lactateHrm":            { "raw_unit": "bpm",              "scale": 1.0,  "normalized_unit": "bpm", "status": "confirmed",       "cn_label": "乳酸阈值心率" },
+    "trainload":             { "raw_unit": "load_score",       "scale": 1.0,  "normalized_unit": "score", "status": "confirmed",     "cn_label": "训练负荷" },
+    "fatBurningRatio":       { "raw_unit": "%",                "scale": 1.0,  "normalized_unit": "%",   "status": "confirmed",       "cn_label": "脂肪供能比例" },
+    "sugarConsumptionRatio": { "raw_unit": "%",                "scale": 1.0,  "normalized_unit": "%",   "status": "confirmed",       "cn_label": "糖原供能比例" },
+    "totalCal":              { "raw_unit": "kcal",             "scale": 1.0,  "normalized_unit": "kcal","status": "confirmed",       "cn_label": "总热量(含静息)" },
+    "staticCal":             { "raw_unit": "kcal",             "scale": 1.0,  "normalized_unit": "kcal","status": "confirmed",       "cn_label": "静息热量" }
+  },
+  "pii_columns": [
+    "ssoid", "device_unique_id", "data_client", "token", "user_info",
+    "userName", "birthday", "phone", "email", "mac", "imei",
+    "latitude", "longitude", "lat", "lng", "gps", "location", "address"
+  ]
+}

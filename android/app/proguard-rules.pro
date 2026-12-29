@@ -1,0 +1,5 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class com.fengxiang.healthbridge.model.** { *; }
+-keepclassmembers class com.fengxiang.healthbridge.model.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
