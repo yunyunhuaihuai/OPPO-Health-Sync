@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
@@ -713,7 +712,7 @@ fun HealthSyncScreen(
                         return@launch
                     }
                 } else if (tick == 6) {
-                    dualOppoPhase = "等待 OPPO 健康守护进程响应…（如久未开始可切到 OPPO 页点强杀重启）"
+                    dualOppoPhase = "等待 OPPO 健康响应…"
                 }
             }
             dualOppoPct = 100
@@ -746,7 +745,7 @@ fun HealthSyncScreen(
                 }
             } else if (tick == 6) {
                 progressInfo = progressInfo?.copy(
-                    phase = "等待 OPPO 健康守护进程响应…（如长时间未开始可点「强杀重启 OPPO 健康并同步」）"
+                    phase = "等待 OPPO 健康响应…"
                 )
             }
         }
@@ -754,7 +753,7 @@ fun HealthSyncScreen(
             progressInfo = progressInfo?.copy(
                 state = "error",
                 percent = 100,
-                phase = "等待超时：请检查 OPPO 健康后台权限或点击「强杀重启 OPPO 健康并同步」",
+                phase = "等待超时：请检查 OPPO 健康的后台运行权限后重试",
             )
         }
         pollActive = false
@@ -1072,7 +1071,7 @@ fun HealthSyncScreen(
                                 feedbackMsg = "请先在下方「服务端上传地址」填入完整 URL（灰色文字仅为示例占位）"
                                 return@OutlinedButton
                             }
-                            startProgressTracking("cloud", "正在下发免重启同步指令，等待守护进程启动…")
+                            startProgressTracking("cloud", "已请求同步，等待 OPPO 健康响应…")
                             dualScope.launch {
                                 val ok = withContext(Dispatchers.IO) { onSave(cfg, true) }
                                 if (!ok) {
@@ -1104,37 +1103,6 @@ fun HealthSyncScreen(
                         )
                     }
 
-                    OutlinedButton(
-                        enabled = !oppoBusy,
-                        onClick = {
-                            val cfg = currentCfg()
-                            if (cfg.url.isEmpty() && cfg.urlExternal.isEmpty() && cfg.urlTailscale.isEmpty()) {
-                                feedbackIsError = true
-                                feedbackMsg = "请先在下方「服务端上传地址」填入完整 URL（灰色文字仅为示例占位）"
-                                return@OutlinedButton
-                            }
-                            restarting = true
-                            startProgressTracking("cloud", "正在重启 OPPO 健康，守护进程就绪后开始增量同步…")
-                            onRestartAndExport(cfg, {}) { restarting = false }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, palette.border),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = palette.secondaryContainer,
-                            contentColor = palette.secondaryContent,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                    ) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (restarting) "正在重启 OPPO 健康…" else if (oppoBusy) "同步进行中，请稍候…" else "强杀重启 OPPO 健康并同步",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
                 } else {
                     Button(
                         enabled = !oppoBusy,
