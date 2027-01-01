@@ -46,9 +46,18 @@ flowchart LR
 | Health Connect | 心率、速度、步频、步数、睡眠、活动热量 | WebDAV 批次上传 |
 | OPPO 健康 | 力量训练组、泳趟与 SWOLF、跑姿、训练负荷、HRV、血氧等 | 增量分块上传，也支持手动导入 ZIP |
 
-[Health Sync 6.0.3](oppo-health-export/android/) 包含两条通道，根目录的 [HealthBridge](android/) 可单独同步 Health Connect。使用集成版时，建议只启用一个 Health Connect 上传端。
+[Health Sync 6.0.4](oppo-health-export/android/) 包含两条通道，根目录的 [HealthBridge](android/) 可单独同步 Health Connect。使用集成版时，建议只启用一个 Health Connect 上传端。
 
 Health Connect 通道需要用户授予相应的读取权限。OPPO 自动采集依赖 Root、LSPosed 和兼容的 OPPO 健康版本。只想体验服务端处理流程时，可以直接运行下方的模拟测试。
+
+### OPPO 同步前自动重启（6.0.4）
+
+界面不再保留独立的强杀重启按钮，改为在 OPPO 同步设置中提供**「每次上传前强制重启 OPPO 健康」**开关，**默认开启**并持久化保存：
+
+- **开关开启**：每轮同步前自动执行一次 `am force-stop`（不清除应用数据），优先在后台静默拉起守护进程，待其就绪后执行增量上传。分块上传与网络重试均在同一轮会话内完成，不会重复重启。
+- **开关关闭**：沿用原有免重启同步逻辑，由守护进程直接响应同步指令与定时间隔。
+- **生效范围**：手动「仅同步 OPPO 加密库」、顶部「一键同步全部数据」、无人值守定时同步（开启开关时由独立的 WorkManager 任务协调，关闭时回到守护进程轮询）。Health Connect 独立通道不受影响。
+- **进度与静默策略**：进度卡片会实时显示当前阶段（强制停止、写入配置、后台静默重启、等待就绪、增量比对与分块上传）；无人值守后台任务不会弹前台界面，仅交互模式下在缺少密钥或静默拉起受限时短暂唤起并自动切回 Health Sync。
 
 ## 同一次运动如何合并
 

@@ -18,5 +18,6 @@ class HealthSyncApp : Application() {
         if (store.autoSyncEnabled && store.syncIntervalMinutes > 0) {
             SyncScheduler.schedulePeriodic(this, store)
         }
+        OppoSyncScheduler.syncSchedule(this)
     }
 }

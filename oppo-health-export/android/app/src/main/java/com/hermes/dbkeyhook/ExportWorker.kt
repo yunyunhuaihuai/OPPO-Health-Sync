@@ -42,8 +42,8 @@ class ExportWorker(
         const val LAST_HTTP_SYNC_FILE = "last_http_sync_status.txt"
         const val SYNC_PROGRESS_FILE = "sync_progress.txt"
         const val PRIVATE_CONFIG_FILE = "dbkey_config.xml"
-        private const val APP_VERSION = "6.0.0"
-        private const val USER_AGENT = "HealthBridge-OPPO-Android/6.0.0"
+        private const val APP_VERSION = "6.0.4"
+        private const val USER_AGENT = "HealthBridge-OPPO-Android/6.0.4"
         private const val FIELD_TYPE_NULL = 0
         private const val FIELD_TYPE_BLOB = 4
 
@@ -58,6 +58,7 @@ class ExportWorker(
                 val text = f.readText()
                 var localOnly = false
                 var autoSync = true
+                var forceRestartBeforeSync = true
                 var syncIntervalHours = 6
                 var syncNonce = 0L
                 var range = 2
@@ -67,6 +68,7 @@ class ExportWorker(
                 var token = ""
                 Regex("name=\"local_only\" value=\"(true|false)\"").find(text)?.let { localOnly = it.groupValues[1] == "true" }
                 Regex("name=\"auto_sync\" value=\"(true|false)\"").find(text)?.let { autoSync = it.groupValues[1] == "true" }
+                Regex("name=\"force_restart_before_sync\" value=\"(true|false)\"").find(text)?.let { forceRestartBeforeSync = it.groupValues[1] == "true" }
                 Regex("name=\"sync_interval_hours\" value=\"(\\d+)\"").find(text)?.let { syncIntervalHours = it.groupValues[1].toInt().coerceIn(1, 168) }
                 Regex("name=\"sync_nonce\" value=\"(\\d+)\"").find(text)?.let { syncNonce = it.groupValues[1].toLong() }
                 Regex("name=\"range\" value=\"(\\d+)\"").find(text)?.let { range = it.groupValues[1].toInt() }
@@ -74,7 +76,7 @@ class ExportWorker(
                 Regex("name=\"url_external\">([^<]*)<").find(text)?.let { urlExternal = unescapeXmlStatic(it.groupValues[1]) }
                 Regex("name=\"url_tailscale\">([^<]*)<").find(text)?.let { urlTs = unescapeXmlStatic(it.groupValues[1]) }
                 Regex("name=\"token\">([^<]*)<").find(text)?.let { token = unescapeXmlStatic(it.groupValues[1]) }
-                ConfigVals(localOnly, autoSync, syncIntervalHours, syncNonce, range, url, urlExternal, urlTs, token)
+                ConfigVals(localOnly, autoSync, forceRestartBeforeSync, syncIntervalHours, syncNonce, range, url, urlExternal, urlTs, token)
             } catch (_: Throwable) {
                 ConfigVals()
             }
@@ -97,6 +99,9 @@ class ExportWorker(
             val lastNonce = kv["last_nonce"]?.toLongOrNull() ?: 0L
             if (cfg.syncNonce > lastNonce) return true
             if (!cfg.autoSync) return false
+            // 开启「每次上传前强制重启 OPPO 健康」时，定时周期改由 Health Sync 的 WorkManager (OppoSyncWorker)
+            // 先静默重启再递增 sync_nonce 触发，避免守护进程绕过重启直接上传。
+            if (cfg.forceRestartBeforeSync) return false
 
             val lastMs = kv["last_sync_ms"]?.toLongOrNull() ?: 0L
             val intervalMs = cfg.syncIntervalHours.toLong() * 3600_000L
@@ -122,6 +127,7 @@ class ExportWorker(
     data class ConfigVals(
         val localOnly: Boolean = false,
         val autoSync: Boolean = true,
+        val forceRestartBeforeSync: Boolean = true,
         val syncIntervalHours: Int = 6,
         val syncNonce: Long = 0L,
         val range: Int = 2,

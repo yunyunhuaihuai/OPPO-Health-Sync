@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
@@ -93,7 +94,6 @@ import java.io.File
 
 private const val PUBLIC_EXPORT_BASE = "/sdcard/Download/oppo_health_export"
 private const val CACHE_EXPORT_BASE = "/data/data/com.heytap.health/cache/${ExportWorker.LOCAL_EXPORT_DIR_NAME}"
-private const val PRIVATE_CONFIG_PATH = "/data/data/com.heytap.health/files/${ExportWorker.PRIVATE_CONFIG_FILE}"
 private val RUN_ID_REGEX = Regex("^\\d{8}_\\d{6}$")
 
 data class SyncProgressInfo(
@@ -130,13 +130,16 @@ data class CollectResult(
 data class UiConfig(
     val localOnly: Boolean,
     val autoSync: Boolean,
+    val forceRestartBeforeSync: Boolean = true,
     val syncIntervalHours: Int,
     val range: Int,
     val url: String,
     val urlExternal: String,
     val urlTailscale: String,
     val token: String,
-)
+) {
+    fun hasUploadUrl(): Boolean = url.isNotEmpty() || urlExternal.isNotEmpty() || urlTailscale.isNotEmpty()
+}
 
 // ── Luxury Monochrome + Emerald Vitality Palette ─────────────────────────────
 
@@ -399,65 +402,7 @@ class MainActivity : ComponentActivity() {
         prefs: android.content.SharedPreferences,
         cfg: UiConfig,
         bumpNonce: Boolean,
-    ): Boolean {
-        val nextNonce = if (bumpNonce) System.currentTimeMillis() else prefs.getLong("sync_nonce", 0L)
-        prefs.edit()
-            .putBoolean("local_only", cfg.localOnly)
-            .putBoolean("auto_sync", cfg.autoSync)
-            .putInt("sync_interval_hours", cfg.syncIntervalHours)
-            .putLong("sync_nonce", nextNonce)
-            .putInt("range", cfg.range)
-            .putString("url", cfg.url)
-            .putString("url_external", cfg.urlExternal)
-            .putString("url_tailscale", cfg.urlTailscale)
-            .putString("token", cfg.token)
-            .putLong("updated_at", System.currentTimeMillis())
-            .commit()
-        return writeSharedConfig(cfg, nextNonce)
-    }
-
-    private fun writeSharedConfig(cfg: UiConfig, syncNonce: Long): Boolean {
-        val xml = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>\n" +
-            "<map>\n" +
-            "    <boolean name=\"local_only\" value=\"${cfg.localOnly}\" />\n" +
-            "    <boolean name=\"auto_sync\" value=\"${cfg.autoSync}\" />\n" +
-            "    <int name=\"sync_interval_hours\" value=\"${cfg.syncIntervalHours}\" />\n" +
-            "    <long name=\"sync_nonce\" value=\"$syncNonce\" />\n" +
-            "    <int name=\"range\" value=\"${cfg.range}\" />\n" +
-            "    <string name=\"url\">${escapeXml(cfg.url)}</string>\n" +
-            "    <string name=\"url_external\">${escapeXml(cfg.urlExternal)}</string>\n" +
-            "    <string name=\"url_tailscale\">${escapeXml(cfg.urlTailscale)}</string>\n" +
-            "    <string name=\"token\">${escapeXml(cfg.token)}</string>\n" +
-            "</map>\n"
-        return try {
-            val b64 = android.util.Base64.encodeToString(xml.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
-            // 使用常驻 RootShell（su -M 进入全局 mount namespace），
-            // 同步设置属主 + SELinux context + 0600 私有权限，并清理旧 /data/local/tmp 明文配置
-            val cmd = "mkdir -p /data/data/com.heytap.health/files && " +
-                "echo '$b64' | base64 -d > $PRIVATE_CONFIG_PATH && " +
-                "OWN=\$(stat -c '%u:%g' /data/data/com.heytap.health/files) && " +
-                "CTX=\$(stat -c '%C' /data/data/com.heytap.health/files) && " +
-                "chown \$OWN $PRIVATE_CONFIG_PATH && " +
-                "chcon \"\$CTX\" $PRIVATE_CONFIG_PATH && " +
-                "chmod 600 $PRIVATE_CONFIG_PATH && " +
-                "rm -f /data/local/tmp/dbkey_config.xml"
-            val (rc, err) = RootShell.exec(cmd, timeoutMs = 15_000L)
-            if (rc != 0) {
-                android.util.Log.e("DBKeyHook-UI", "writeSharedConfig rc=$rc err=$err")
-            }
-            rc == 0
-        } catch (e: Throwable) {
-            android.util.Log.e("DBKeyHook-UI", "RootShell unavailable: ${e.message}")
-            false
-        }
-    }
-
-    private fun escapeXml(s: String): String = s
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&apos;")
+    ): Boolean = OppoSyncCoordinator.saveConfig(this, prefs, cfg, bumpNonce).first
 }
 
 // ── Custom Vector Brand Emblem (Pure ECG Heartbeat Curve, No Shield) ─────────
@@ -543,6 +488,9 @@ fun HealthSyncScreen(
     var localOnly by remember { mutableStateOf(prefs.getBoolean("local_only", false)) }
     var activeChannel by remember { mutableStateOf(prefs.getInt("active_channel_tab", 0)) } // 0 = Health Connect, 1 = OPPO 加密库
     var autoSync by remember { mutableStateOf(prefs.getBoolean("auto_sync", true)) }
+    var forceRestartBeforeSync by remember {
+        mutableStateOf(prefs.getBoolean(OppoSyncCoordinator.KEY_FORCE_RESTART, true))
+    }
     var syncInterval by remember { mutableStateOf(prefs.getInt("sync_interval_hours", 6)) }
     var rangeIdx by remember { mutableStateOf(prefs.getInt("range", 2)) }
     var url by remember { mutableStateOf(prefs.getString("url", "") ?: "") }
@@ -566,6 +514,7 @@ fun HealthSyncScreen(
     var progressInfo by remember { mutableStateOf<SyncProgressInfo?>(null) }
     var pollActive by remember { mutableStateOf(false) }
     var pollTriggerMs by remember { mutableStateOf(0L) }
+    var oppoManualRunning by remember { mutableStateOf(false) }
 
     // Unified One-Tap Dual-Source Sync State (HC + OPPO)
     val context = LocalContext.current
@@ -588,6 +537,7 @@ fun HealthSyncScreen(
     fun currentCfg() = UiConfig(
         localOnly = localOnly,
         autoSync = autoSync,
+        forceRestartBeforeSync = forceRestartBeforeSync,
         syncIntervalHours = syncInterval,
         range = rangeIdx,
         url = url.trim(),
@@ -596,16 +546,16 @@ fun HealthSyncScreen(
         token = token.trim(),
     )
 
-    val oppoBusy = dualRunning || pollActive || restarting
-    val anySyncBusy = dualRunning || pollActive || restarting
+    val oppoBusy = dualRunning || pollActive || restarting || oppoManualRunning
+    val anySyncBusy = dualRunning || pollActive || restarting || oppoManualRunning
 
     fun refreshTelemetry() {
         dualScope.launch {
             val batch = withContext(Dispatchers.IO) {
                 RootShell.readTelemetryBatch(
-                    progressPath = "/data/data/com.heytap.health/cache/${ExportWorker.SYNC_PROGRESS_FILE}",
-                    lastHttpPath = "/data/data/com.heytap.health/cache/${ExportWorker.LAST_HTTP_SYNC_FILE}",
-                    keyCachePath = "/data/data/com.heytap.health/cache/dbkey_result.txt",
+                    progressPath = OppoSyncCoordinator.PROGRESS_PATH,
+                    lastHttpPath = OppoSyncCoordinator.LAST_HTTP_PATH,
+                    keyCachePath = OppoSyncCoordinator.KEY_CACHE_PATH,
                 )
             }
             rootGranted = batch.rootGranted
@@ -616,7 +566,7 @@ fun HealthSyncScreen(
                 val ageMs = System.currentTimeMillis() - p.updatedMs
                 if (p.state == "running" && ageMs < 120_000L) {
                     progressInfo = p
-                    if (!pollActive && !dualRunning) {
+                    if (!pollActive && !dualRunning && !oppoManualRunning) {
                         pollTriggerMs = p.startedMs
                         pollActive = true
                     }
@@ -650,17 +600,20 @@ fun HealthSyncScreen(
     fun launchOneTapDualSync() {
         if (anySyncBusy) return
         val cfg = currentCfg()
-        val triggerMs = System.currentTimeMillis()
         dualVisible = true
         dualRunning = true
         dualHcState = "running"
         dualHcPct = 5
         dualHcPhase = "正在启动 Health Connect 同步…"
         dualOppoState = "running"
-        dualOppoPct = 5
-        dualOppoPhase = "正在通知 OPPO 守护进程…"
+        dualOppoPct = 3
+        dualOppoPhase = if (cfg.forceRestartBeforeSync) {
+            "准备强制重启 OPPO 健康并同步…"
+        } else {
+            "准备免重启同步 OPPO 健康…"
+        }
 
-        // 1) Health Connect 通道（在本应用进程内隔离运行）
+        // 1) Health Connect 通道（在本应用进程内隔离运行，完全不受 OPPO 重启开关影响）
         val hcJob = dualScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 SyncEngine(context).runSync(isManual = true) { pct, msg ->
@@ -676,7 +629,7 @@ fun HealthSyncScreen(
             hcInnerRefreshTick++
         }
 
-        // 2) OPPO 加密库通道（通过 0600 私有配置 sync_nonce 唤醒 :SportDaemonService 独立进程）
+        // 2) OPPO 加密库通道（统一经 OppoSyncCoordinator 按开关决定是否先强制重启，整轮最多重启一次）
         val oppoJob = dualScope.launch {
             if (cfg.localOnly) {
                 dualOppoPct = 100
@@ -684,40 +637,30 @@ fun HealthSyncScreen(
                 dualOppoPhase = "当前为仅本地离线模式，已跳过云端上传"
                 return@launch
             }
-            if (cfg.url.isEmpty() && cfg.urlExternal.isEmpty() && cfg.urlTailscale.isEmpty()) {
+            if (!cfg.hasUploadUrl()) {
                 dualOppoPct = 100
                 dualOppoState = "error"
                 dualOppoPhase = "未配置 OPPO 服务端上传地址"
                 return@launch
             }
-            val savedOk = withContext(Dispatchers.IO) { onSave(cfg, true) }
-            if (!savedOk) {
-                dualOppoPct = 100
-                dualOppoState = "error"
-                dualOppoPhase = "Root 写入配置失败（请检查 KernelSU 授权）"
-                return@launch
-            }
-            dualOppoPct = 10
-            dualOppoPhase = "已下发增量同步指令，等待守护进程响应…"
-            for (tick in 0 until 60) {
-                delay(2000L)
-                val snap = withContext(Dispatchers.IO) { readSyncProgress() }
-                if (snap != null && snap.updatedMs >= triggerMs - 2000L) {
-                    progressInfo = snap
-                    dualOppoPct = snap.percent.coerceIn(10, 100)
-                    dualOppoPhase = snap.phase
-                    if (snap.state == "done" || snap.state == "up_to_date" || snap.state == "error") {
-                        dualOppoPct = 100
-                        dualOppoState = snap.state
-                        return@launch
+            val result = withContext(Dispatchers.IO) {
+                OppoSyncCoordinator.runCloudSyncRound(
+                    context = context,
+                    prefs = prefs,
+                    cfg = cfg,
+                    isBackground = false,
+                ) { snap ->
+                    dualScope.launch(Dispatchers.Main) {
+                        progressInfo = snap
+                        dualOppoPct = snap.percent.coerceIn(3, 100)
+                        dualOppoPhase = snap.phase
                     }
-                } else if (tick == 6) {
-                    dualOppoPhase = "等待 OPPO 健康响应…"
                 }
             }
+            result.progress?.let { progressInfo = it }
             dualOppoPct = 100
-            dualOppoState = "error"
-            dualOppoPhase = "等待超时：请确认 OPPO 健康后台运行正常"
+            dualOppoState = result.state
+            dualOppoPhase = result.phase
         }
 
         dualScope.launch {
@@ -819,7 +762,7 @@ fun HealthSyncScreen(
                                 border = BorderStroke(1.dp, palette.border),
                             ) {
                                 Text(
-                                    text = "v6.0.3",
+                                    text = "v6.0.4",
                                     color = palette.textSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
@@ -1066,19 +1009,49 @@ fun HealthSyncScreen(
                         enabled = !oppoBusy,
                         onClick = {
                             val cfg = currentCfg()
-                            if (cfg.url.isEmpty() && cfg.urlExternal.isEmpty() && cfg.urlTailscale.isEmpty()) {
+                            if (!cfg.hasUploadUrl()) {
                                 feedbackIsError = true
                                 feedbackMsg = "请先在下方「服务端上传地址」填入完整 URL（灰色文字仅为示例占位）"
                                 return@OutlinedButton
                             }
-                            startProgressTracking("cloud", "已请求同步，等待 OPPO 健康响应…")
+                            feedbackMsg = ""
+                            oppoManualRunning = true
+                            val startMs = System.currentTimeMillis()
+                            progressInfo = SyncProgressInfo(
+                                state = "waiting",
+                                mode = "cloud",
+                                percent = 3,
+                                phase = if (cfg.forceRestartBeforeSync) {
+                                    "准备强制重启 OPPO 健康并同步…"
+                                } else {
+                                    "准备下发免重启同步指令…"
+                                },
+                                currentTable = "",
+                                tablesDone = 0,
+                                tablesTotal = 0,
+                                rows = 0L,
+                                chunks = 0,
+                                startedMs = startMs,
+                                updatedMs = startMs,
+                            )
                             dualScope.launch {
-                                val ok = withContext(Dispatchers.IO) { onSave(cfg, true) }
-                                if (!ok) {
-                                    pollActive = false
-                                    progressInfo = null
-                                    feedbackIsError = true
-                                    feedbackMsg = "Root 写入失败，请先在 KernelSU 中授予本应用超级用户权限"
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        OppoSyncCoordinator.runCloudSyncRound(
+                                            context = context,
+                                            prefs = prefs,
+                                            cfg = cfg,
+                                            isBackground = false,
+                                        ) { snap ->
+                                            dualScope.launch(Dispatchers.Main) {
+                                                progressInfo = snap
+                                            }
+                                        }
+                                    }
+                                    result.progress?.let { progressInfo = it }
+                                } finally {
+                                    oppoManualRunning = false
+                                    refreshTelemetry()
                                 }
                             }
                         },
@@ -1266,6 +1239,76 @@ fun HealthSyncScreen(
                                 )
                             }
                         }
+                    }
+
+                    HorizontalDivider(color = palette.divider, thickness = 1.dp)
+
+                    // Force-restart OPPO Health before upload toggle (persisted, default ON)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                Icons.Rounded.RestartAlt,
+                                contentDescription = null,
+                                tint = if (forceRestartBeforeSync) palette.accent else palette.textMuted,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Column {
+                                Text(
+                                    text = "每次上传前强制重启 OPPO 健康",
+                                    color = palette.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = if (forceRestartBeforeSync) {
+                                        "每轮同步仅后台静默重启一次，不清除数据；关闭则沿用免重启逻辑"
+                                    } else {
+                                        "已关闭：沿用免重启增量同步逻辑（不影响 Health Connect）"
+                                    },
+                                    color = palette.textMuted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = forceRestartBeforeSync,
+                            onCheckedChange = { checked ->
+                                forceRestartBeforeSync = checked
+                                dualScope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        OppoSyncCoordinator.updateForceRestartSetting(context, prefs, checked)
+                                    }
+                                    if (!ok) {
+                                        feedbackIsError = true
+                                        feedbackMsg = "开关已本地保存，但 Root 写入宿主配置失败（请检查 KernelSU 授权）"
+                                    } else {
+                                        feedbackIsError = false
+                                        feedbackMsg = if (checked) {
+                                            "已开启：每次同步 OPPO 前将自动静默重启一次"
+                                        } else {
+                                            "已关闭：将沿用免重启同步逻辑"
+                                        }
+                                    }
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = palette.accent,
+                                uncheckedThumbColor = palette.textMuted,
+                                uncheckedTrackColor = palette.track,
+                                uncheckedBorderColor = palette.border,
+                            ),
+                        )
                     }
 
                     HorizontalDivider(color = palette.divider, thickness = 1.dp)
@@ -2124,39 +2167,14 @@ internal fun StudioTextField(
 
 // ── Root / File Helpers (persistent RootShell + pure mksh builtins) ──────────
 
-private fun parseSyncProgress(out: String?): SyncProgressInfo? {
-    if (out.isNullOrBlank()) return null
-    val kv = mutableMapOf<String, String>()
-    out.replace("\u0000", "").lineSequence().forEach { line ->
-        val idx = line.indexOf('=')
-        if (idx > 0) kv[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
-    }
-    val state = kv["state"] ?: return null
-    return SyncProgressInfo(
-        state = state,
-        mode = kv["mode"] ?: "cloud",
-        percent = kv["percent"]?.toIntOrNull() ?: 0,
-        phase = kv["phase"] ?: "",
-        currentTable = kv["current_table"] ?: "",
-        tablesDone = kv["tables_done"]?.toIntOrNull() ?: 0,
-        tablesTotal = kv["tables_total"]?.toIntOrNull() ?: 0,
-        rows = kv["rows"]?.toLongOrNull() ?: 0L,
-        chunks = kv["chunks"]?.toIntOrNull() ?: 0,
-        startedMs = kv["started_ms"]?.toLongOrNull() ?: 0L,
-        updatedMs = kv["updated_ms"]?.toLongOrNull() ?: 0L,
-    )
-}
+private fun parseSyncProgress(out: String?): SyncProgressInfo? =
+    OppoSyncCoordinator.parseSyncProgress(out)
 
 private fun readSyncProgress(): SyncProgressInfo? =
-    parseSyncProgress(RootShell.readFileBuiltin("/data/data/com.heytap.health/cache/${ExportWorker.SYNC_PROGRESS_FILE}"))
+    OppoSyncCoordinator.readSyncProgress()
 
 private fun parseLastHttpSyncSummary(out: String?): String {
-    if (out.isNullOrBlank()) return ""
-    val kv = mutableMapOf<String, String>()
-    out.replace("\u0000", "").lineSequence().forEach { line ->
-        val idx = line.indexOf('=')
-        if (idx > 0) kv[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
-    }
+    val kv = OppoSyncCoordinator.parseLastHttpSyncKv(out)
     val tm = kv["last_sync_time"] ?: return ""
     val msg = kv["message"] ?: kv["status"] ?: ""
     return "$tm · $msg"
@@ -2203,18 +2221,8 @@ private fun collectLatestExportViaRoot(prefs: android.content.SharedPreferences,
     return CollectResult(true, runId = runId, destDir = destDir, message = "导出成功", summaryPreview = preview)
 }
 
-private fun readLastKeyFromLocalOrText(remoteKeyText: String?): String? {
-    try {
-        val f = File("/data/local/tmp/dbkey_result.txt")
-        if (f.exists()) f.readText().trim().ifEmpty { null }?.let { return it }
-    } catch (_: Throwable) {}
-    return remoteKeyText?.trim()?.ifEmpty { null }
-}
+private fun readLastKeyFromLocalOrText(remoteKeyText: String?): String? =
+    OppoSyncCoordinator.readLastKeyFromLocalOrText(remoteKeyText)
 
-private fun readLastKey(): String? {
-    try {
-        val f = File("/data/local/tmp/dbkey_result.txt")
-        if (f.exists()) f.readText().trim().ifEmpty { null }?.let { return it }
-    } catch (_: Throwable) {}
-    return RootShell.readFileBuiltin("/data/data/com.heytap.health/cache/dbkey_result.txt")
-}
+private fun readLastKey(): String? =
+    OppoSyncCoordinator.readLastKey()

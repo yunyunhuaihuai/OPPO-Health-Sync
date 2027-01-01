@@ -44,10 +44,12 @@ Four tests cover archive validation, sleep fallback and unknown exercises, heart
 
 | Client | Use it for |
 | --- | --- |
-| [Health Sync 6.0.3](oppo-health-export/android/) | Both data sources in one Android app. Automatic OPPO collection requires root, LSPosed and a compatible OPPO Health version. |
+| [Health Sync 6.0.4](oppo-health-export/android/) | Both data sources in one Android app. Automatic OPPO collection requires root, LSPosed and a compatible OPPO Health version. |
 | [HealthBridge](android/) | Standalone Health Connect uploads with user-granted read permissions. |
 
 Enable only one Health Connect uploader. Both Android projects target SDK 35 and compile against SDK 36. Use JDK 21 and Gradle 8.13. The integrated client requires a separate [compile-time JAR](NOTICE.md).
+
+In Health Sync 6.0.4, the standalone force-stop-and-sync button has been replaced by a persisted **force-restart OPPO Health before upload** toggle in OPPO sync settings (enabled by default). When enabled, each sync round silently runs `am force-stop` once (without clearing app data), waits for the daemon to be ready, and then runs incremental uploads; chunk uploads and network retries never restart again. It applies to manual OPPO sync, one-tap dual-source sync, and unattended scheduled sync (coordinated via a separate WorkManager job when enabled), leaving the Health Connect channel unaffected. When disabled, the existing no-restart sync flow is used. Sync progress displays each execution stage, and unattended background syncs never launch foreground activities.
 
 ## Self-hosting
 

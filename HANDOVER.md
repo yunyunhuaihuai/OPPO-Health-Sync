@@ -63,6 +63,16 @@ python scripts/health_cli.py check
 
 调试 APK 位于所选工程的 `app/build/outputs/apk/debug/`。生产签名材料自行保管。不要同时启用两个客户端的 Health Connect 上传。先核对服务器地址和授权范围，再用小范围数据测试。OPPO 通道受设备与应用版本影响，使用前确认数据访问授权。
 
+### Health Sync 6.0.4 自动重启同步机制
+
+- **配置项与默认值**：原独立的强杀重启按钮已移除，改为在 OPPO 同步设置中提供持久化开关「每次上传前强制重启 OPPO 健康」（配置键 `force_restart_before_sync`，**默认开启**）。切换后即时保存到应用偏好并写入宿主私有 `dbkey_config.xml`（`0600`）。
+- **单轮最多重启一次**：由 [OppoSyncCoordinator.kt](oppo-health-export/android/app/src/main/java/com/hermes/dbkeyhook/OppoSyncCoordinator.kt) 统一执行单飞协调。开启时先执行 `am force-stop com.heytap.health`（不清除应用数据），等待旧守护进程退出后再递增 `sync_nonce` 并静默拉起 `:SportDaemonService`；若当前已有活跃同步（`sync_progress.txt` 处于 `running` 且 120 秒内有心跳），则跳过重启直接挂载跟踪进度。分块上传与网络重试均在同一轮会话内完成，不会重复重启。
+- **定时任务分工**：
+  - 开关开启时，由独立 WorkManager 任务 `oppo_periodic_sync`（[OppoSyncScheduler.kt](oppo-health-export/android/app/src/main/java/com/hermes/dbkeyhook/OppoSyncScheduler.kt) / [OppoSyncWorker.kt](oppo-health-export/android/app/src/main/java/com/hermes/dbkeyhook/OppoSyncWorker.kt)）按周期先静默重启再触发同步；`ExportWorker` 不再绕过重启自行触发定时周期。
+  - 开关关闭时，自动取消 `oppo_periodic_sync`，恢复由 `:SportDaemonService` 原有轮询执行免重启同步。
+  - Health Connect 独立通道（`healthbridge_periodic_sync`）不受该开关影响。
+- **静默策略与阶段展示**：优先后台静默拉起守护进程，无人值守模式绝不跳转前台界面；仅交互模式在缺少密钥或静默拉起受限时短暂唤起并自动切回 Health Sync。进度条实时展示「强制停止 → 写入配置 → 后台静默重启 → 等待就绪 → 比对/分块上传 → 完成/已是最新/失败」。
+
 ## 4. 如何确认一次同步完成
 
 1. **Health Connect** 按[协议](PROTOCOL.md)依次提交数据和清单。检查 `incoming/receipts/` 中相应批次的状态。HTTP 上传成功仅表示文件送达。
@@ -114,5 +124,6 @@ python scripts/health_cli.py backup --verify-restore
 | 运动出现两行 | 查看 `needs_review`、时区、运动类型与各端时长，保留冲突供核对 |
 | 本地报告正常但云端未变化 | 检查 `state/status.json`、rclone 配置路径、远端名称与授权状态 |
 | 只有摘要没有逐秒心率 | 检查源应用是否写入采样、授权时间范围及训练窗口内的样本密度 |
+| 仅收到空进度或守护进程未启动 | 检查 Root 授权与 OPPO 健康后台自启动/省电策略；开启「每次上传前强制重启 OPPO 健康」后由协调器在后台静默重启，无人值守模式下若静默拉起失败可先手动同步一次提取密钥 |
 
 提交问题时仅附脱敏后的错误信息、代码版本和模拟复现步骤。不要上传真实健康包、数据库、回执、密钥或完整日志。

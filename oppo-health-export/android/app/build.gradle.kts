@@ -13,8 +13,8 @@ android {
         applicationId = "com.hermes.dbkeyhook"
         minSdk = 28
         targetSdk = 35
-        versionCode = 603
-        versionName = "6.0.3"
+        versionCode = 604
+        versionName = "6.0.4"
     }
 
     buildTypes {
